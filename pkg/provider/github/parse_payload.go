@@ -27,6 +27,7 @@ import (
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/params/triggertype"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/provider"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/provider/retryhttp"
+	providerstatus "github.com/openshift-pipelines/pipelines-as-code/pkg/provider/status"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/secrets"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/sort"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -361,6 +362,7 @@ func (v *Provider) ParsePayload(ctx context.Context, run *params.Run, request *h
 		}
 		event.Provider.URL = endpoint.BaseURL
 		event.GHEURL = endpoint.BaseURL
+		event.InstallationID = installationIDFrompayload
 	}
 
 	if repoIDFromPayload > 0 {
@@ -599,6 +601,7 @@ func (v *Provider) processEvent(ctx context.Context, event *info.Event, eventInt
 	processedEvent = info.NewEvent()
 	// need this for validating the webhook signature
 	processedEvent.Request = event.Request
+	processedEvent.Event = eventInt
 
 	switch gitEvent := eventInt.(type) {
 	case *github.CheckRunEvent:
@@ -615,10 +618,7 @@ func (v *Provider) processEvent(ctx context.Context, event *info.Event, eventInt
 			return nil, fmt.Errorf("check suite rerequest is only supported with github apps integration")
 		}
 
-		if *gitEvent.Action != "rerequested" {
-			return nil, fmt.Errorf("only issue recheck is supported in checkrunevent")
-		}
-		return v.handleCheckSuites(ctx, gitEvent)
+		return v.handleCheckSuites(ctx, gitEvent, event)
 	case *github.IssueCommentEvent:
 		processedEvent, err = v.handleIssueCommentEvent(ctx, gitEvent, processedEvent)
 		if err != nil {
@@ -740,6 +740,7 @@ func (v *Provider) processEvent(ctx context.Context, event *info.Event, eventInt
 		}
 
 		processedEvent.PullRequestNumber = gitEvent.GetPullRequest().GetNumber()
+		fmt.Printf("\n\npull request number is assigned %d\n\n\n", processedEvent.PullRequestNumber)
 		processedEvent.PullRequestTitle = gitEvent.GetPullRequest().GetTitle()
 		// getting the repository ids of the base and head of the pull request
 		// to scope the token to
@@ -824,8 +825,7 @@ func (v *Provider) handleReRequestEvent(ctx context.Context, event *github.Check
 	return runevent, nil
 }
 
-func (v *Provider) handleCheckSuites(ctx context.Context, event *github.CheckSuiteEvent) (*info.Event, error) {
-	runevent := info.NewEvent()
+func (v *Provider) handleCheckSuites(ctx context.Context, event *github.CheckSuiteEvent, runevent *info.Event) (*info.Event, error) {
 	if event.GetRepo() == nil {
 		return nil, errors.New("error parsing payload the repository should not be nil")
 	}
@@ -837,6 +837,45 @@ func (v *Provider) handleCheckSuites(ctx context.Context, event *github.CheckSui
 	runevent.HeadBranch = event.GetCheckSuite().GetHeadBranch()
 	runevent.HeadURL = event.GetCheckSuite().GetRepository().GetHTMLURL()
 	v.setReRequestSender(runevent, event.GetSender())
+
+	repo, repoErr := MatchEventURLRepo(ctx, v.Run, runevent, "")
+	if repoErr != nil {
+		return nil, repoErr
+	}
+	if repo == nil {
+		return nil, fmt.Errorf("no repository found matching URL: %s", runevent.URL)
+	}
+
+	// after necessary checks we're going to return from here and won't add status check we will do that after payload validation
+	// and sender authorization in match.go verifyRepoAndUser func because for unauthorized users we don't run pipelineruns
+	// until admin approves it so it doesn't make sense to report aggregate check at this point where we don't know about
+	// user's authorization.
+	if event.GetAction() == "requested" || event.GetAction() == "completed" && runevent.InstallationID > 0 {
+		fmt.Printf("\n\n we have reached here \n\n")
+		if event.GetAction() == "requested" {
+			runevent.EventType = triggertype.CheckSuiteRequested.String()
+		} else if event.GetAction() == "completed" {
+			runevent.EventType = triggertype.CheckSuiteCompleted.String()
+		}
+		// if actions is 'requested' or 'completed' event but aggregate settings is not enabled, and app is not pac github app, then
+		// it's obvious to return early instead of unnecessary processing and API calls below because 'requested' or 'completed' events
+		// are only supposed to be processed for aggregate status checks.
+		if isAggregate, err := v.isAggregateStatusCheckAndValidGithubApp(event.GetCheckSuite().GetApp().GetID(), repo); err == nil && isAggregate {
+			v.Logger.Infof("status check settings with mode aggregate is enabled for repository %s", repo.Name)
+			runevent.AggregateStatus = event.GetCheckSuite().GetStatus()
+			runevent.AggregateConclusion = event.GetCheckSuite().GetConclusion()
+			if runevent.AggregateStatus == "queued" {
+				runevent.AggregateStatus = "in_progress"
+			}
+			// on check suite 'requested' event, status is queued and conclusion is nil in payload so we need to make status in_progress and conclusion pending
+			if runevent.AggregateConclusion == "" {
+				runevent.AggregateConclusion = string(providerstatus.ConclusionPending)
+			}
+			return runevent, nil
+		}
+		return nil, nil
+	}
+
 	// If we don't have a pull_request in this it probably mean a push
 	// we are not able to know which
 	if len(event.GetCheckSuite().PullRequests) == 0 {
@@ -858,8 +897,8 @@ func (v *Provider) handleCheckSuites(ctx context.Context, event *github.CheckSui
 		}
 		runevent.BaseBranch = runevent.HeadBranch
 		runevent.BaseURL = runevent.HeadURL
-		runevent.EventType = "push"
-		runevent.TriggerTarget = "push"
+		runevent.EventType = triggertype.Push.String()
+		runevent.TriggerTarget = triggertype.Push
 		v.RepositoryIDs = []int64{event.GetRepo().GetID()}
 		return runevent, nil
 	}
@@ -912,7 +951,7 @@ func (v *Provider) handleIssueCommentEvent(ctx context.Context, event *github.Is
 	}
 
 	v.Logger.Infof("issue_comment: pipelinerun %s on %s/%s#%d has been requested", action, runevent.Organization, runevent.Repository, runevent.PullRequestNumber)
-	processedEvent, err := v.getPullRequest(ctx, runevent)
+	runevent, err := v.getPullRequest(ctx, runevent)
 	if err != nil {
 		return nil, err
 	}
@@ -926,13 +965,13 @@ func (v *Provider) handleIssueCommentEvent(ctx context.Context, event *github.Is
 		shaFromCommentRaw := opscomments.GetSHAFromOkToTestComment(commentBody, gitOpsCommentPrefix)
 		if shaFromCommentRaw == "" {
 			v.Logger.Errorf(errSHANotProvided)
-			if err := v.CreateComment(ctx, runevent, fmt.Sprintf(errSHANotProvidedComment, processedEvent.SHA), ""); err != nil {
+			if err := v.CreateComment(ctx, runevent, fmt.Sprintf(errSHANotProvidedComment, runevent.SHA), ""); err != nil {
 				v.Logger.Errorf("failed to create comment: %v", err)
 			}
 			return info.NewEvent(), errors.New(errSHANotProvided)
 		}
 		shaFromComment := strings.ToLower(shaFromCommentRaw)
-		prSHALower := strings.ToLower(processedEvent.SHA)
+		prSHALower := strings.ToLower(runevent.SHA)
 		shaLen := len(shaFromCommentRaw)
 
 		// Validate SHA-1 based on length:
@@ -941,27 +980,39 @@ func (v *Provider) handleIssueCommentEvent(ctx context.Context, event *github.Is
 		if shaLen < 40 {
 			// Short SHA: verify it's a valid prefix
 			if !strings.HasPrefix(prSHALower, shaFromComment) {
-				msg := fmt.Sprintf(errSHAPrefixMismatch, shaFromCommentRaw, processedEvent.SHA)
+				msg := fmt.Sprintf(errSHAPrefixMismatch, shaFromCommentRaw, runevent.SHA)
 				v.Logger.Errorf(msg)
 				if err := v.CreateComment(ctx, runevent, msg, ""); err != nil {
 					v.Logger.Errorf("failed to create comment: %v", err)
 				}
-				return info.NewEvent(), fmt.Errorf(errSHAPrefixMismatch, shaFromCommentRaw, processedEvent.SHA)
+				return info.NewEvent(), fmt.Errorf(errSHAPrefixMismatch, shaFromCommentRaw, runevent.SHA)
 			}
 		} else if shaLen == 40 {
 			// Full SHA-1: verify exact match
 			if prSHALower != shaFromComment {
-				msg := fmt.Sprintf(errSHANotMatch, shaFromCommentRaw, processedEvent.SHA)
+				msg := fmt.Sprintf(errSHANotMatch, shaFromCommentRaw, runevent.SHA)
 				v.Logger.Errorf(msg)
 				if err := v.CreateComment(ctx, runevent, msg, ""); err != nil {
 					v.Logger.Errorf("failed to create comment: %v", err)
 				}
-				return info.NewEvent(), fmt.Errorf(errSHANotMatch, shaFromCommentRaw, processedEvent.SHA)
+				return info.NewEvent(), fmt.Errorf(errSHANotMatch, shaFromCommentRaw, runevent.SHA)
 			}
 		}
 	}
 
-	return processedEvent, nil
+	checkSuite, err := v.getCheckSuiteForSHA(ctx, runevent.Organization, runevent.Repository, runevent.SHA)
+	if err != nil {
+		v.Logger.Warnf("aggregate status check: failed to get check suite for SHA %s: %v", runevent.SHA, err)
+		return runevent, nil
+	}
+	if isAggregate, err := v.isAggregateStatusCheckAndValidGithubApp(checkSuite.GetApp().GetID(), repo); err == nil && isAggregate {
+		v.Logger.Infof("status check settings with mode aggregate is enabled for repository %s", repo.Name)
+		runevent.AggregateStatus = checkSuite.GetStatus()
+		runevent.AggregateConclusion = checkSuite.GetConclusion()
+		return runevent, nil
+	}
+
+	return runevent, nil
 }
 
 func (v *Provider) handleCommitCommentEvent(ctx context.Context, event *github.CommitCommentEvent) (*info.Event, error) {
@@ -1131,4 +1182,41 @@ func MatchEventURLRepo(ctx context.Context, cs *params.Run, event *info.Event, n
 	}
 
 	return nil, nil
+}
+
+func (v *Provider) isAggregateStatusCheckAndValidGithubApp(githubAppID int64, repo *v1alpha1.Repository) (bool, error) {
+	if repo.Spec.Settings == nil || repo.Spec.Settings.StatusChecks == nil ||
+		!repo.Spec.Settings.StatusChecks.Enabled || repo.Spec.Settings.StatusChecks.Mode != v1alpha1.StatusCheckModeAggregate {
+		// if status check is not enabled or mode is not aggregate, then no need to return any error that would spam the logs
+		return false, nil
+	}
+
+	if repo.Spec.Settings.StatusChecks.AggregateName == "" {
+		// if status check is enabled but aggregate name is not set, then return error to let user know that they need to set the aggregate name
+		return false, fmt.Errorf("status check setting is enabled but aggregate name is not set")
+	}
+
+	// when a check suite is completed, I see that github actions apps events also added to the github app installed for PaC
+	// that seems weird but I'm not sure if it's a bug or intended by Github.
+	if githubAppID != *v.ApplicationID {
+		return false, nil
+	}
+
+	return true, nil
+}
+
+func (v *Provider) getCheckSuiteForSHA(ctx context.Context, org, repo, sha string) (*github.CheckSuite, error) {
+	listCheckSuiteResults, _, err := wrapAPI(v, "get_check_suite", func() (*github.ListCheckSuiteResults, *github.Response, error) {
+		return v.ghClient.Checks.ListCheckSuitesForRef(ctx, org, repo, sha, &github.ListCheckSuiteOptions{
+			AppID: v.ApplicationID,
+		})
+	})
+	if err != nil {
+		return nil, fmt.Errorf("error getting check suite: %w", err)
+	}
+	if len(listCheckSuiteResults.CheckSuites) == 0 {
+		return nil, fmt.Errorf("no check suite found for SHA %s", sha)
+	}
+	checkSuite := listCheckSuiteResults.CheckSuites[0]
+	return checkSuite, nil
 }

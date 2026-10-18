@@ -15,6 +15,7 @@ func (p *CustomParams) getChangedFiles(ctx context.Context) changedfiles.Changed
 	if p.vcx == nil {
 		return changedfiles.ChangedFiles{}
 	}
+	fmt.Printf("\n\nchanged files are getting fetched for pull request number %d\n\n\n", p.event.PullRequestNumber)
 	changedFiles, err := p.vcx.GetFiles(ctx, p.event)
 	if err != nil {
 		p.eventEmitter.EmitMessage(p.repo, zap.ErrorLevel, "ParamsError", fmt.Sprintf("error getting changed files: %s", err.Error()))

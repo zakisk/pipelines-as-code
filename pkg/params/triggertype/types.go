@@ -32,6 +32,10 @@ func StringToType(s string) Trigger {
 		return Cancel
 	case CheckSuiteRerequested.String():
 		return CheckSuiteRerequested
+	case CheckSuiteRequested.String():
+		return CheckSuiteRequested
+	case CheckSuiteCompleted.String():
+		return CheckSuiteCompleted
 	case CheckRunRerequested.String():
 		return CheckRunRerequested
 	case Incoming.String():
@@ -48,6 +52,8 @@ const (
 	Cancel                Trigger = "cancel"
 	CheckRunRerequested   Trigger = "check-run-rerequested"
 	CheckSuiteRerequested Trigger = "check-suite-rerequested"
+	CheckSuiteRequested   Trigger = "check-suite-requested"
+	CheckSuiteCompleted   Trigger = "check-suite-completed"
 	Comment               Trigger = "comment"
 	Incoming              Trigger = "incoming"
 	PullRequestLabeled    Trigger = "pull_request_labeled"

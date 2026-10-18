@@ -98,6 +98,12 @@ func (v *Provider) detectTriggerTypeFromPayload(ghEventType string, eventInt any
 		if event.GetAction() == "rerequested" && event.GetCheckSuite() != nil {
 			return triggertype.CheckSuiteRerequested, ""
 		}
+		if event.GetAction() == "requested" && event.GetCheckSuite() != nil {
+			return triggertype.CheckSuiteRequested, ""
+		}
+		if event.GetAction() == "completed" && event.GetCheckSuite() != nil {
+			return triggertype.CheckSuiteCompleted, ""
+		}
 		return "", fmt.Sprintf("check_suite: unsupported action \"%s\"", event.GetAction())
 	case *github.CheckRunEvent:
 		if event.GetAction() == "rerequested" && event.GetCheckRun() != nil {

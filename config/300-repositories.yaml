@@ -435,6 +435,11 @@ spec:
                     status_checks:
                       description: StatusChecks configures the status checks for the repository.
                       properties:
+                        aggregate_name:
+                          description: |-
+                            AggregateName defines the name of the aggregate check run.
+                            This is used only when mode is 'aggregate'.
+                          type: string
                         enabled:
                           description: Enabled defines if the status checks should be reported. Default is false.
                           type: boolean
@@ -443,14 +448,16 @@ spec:
                             Mode defines how the status checks should be reported when is enabled.
                             Options:
                             - 'per_pipelinerun': Report the status check of each PipelineRun separately.
+                            - 'aggregate': Report a single aggregate check run for all PipelineRuns.
                           enum:
                             - ""
                             - per_pipelinerun
+                            - aggregate
                           type: string
                         unmatched_conclusion:
                           description: |-
                             UnmatchedConclusion defines the conclusion to report when pipeline run is not matched. Default is 'skipped'.
-                            this will be used only if mode is 'per_pipelinerun'.
+                            This is used only when mode is 'per_pipelinerun'.
                             Options:
                             - 'success': Report as success.
                             - 'neutral': Report as neutral.

@@ -50,6 +50,43 @@ func TestProviderDetect(t *testing.T) {
 			processReq: true,
 		},
 		{
+			name: "valid check suite requested Event",
+			event: github.CheckSuiteEvent{
+				Action: new("requested"),
+				CheckSuite: &github.CheckSuite{
+					ID: &idd,
+				},
+			},
+			eventType:  "check_suite",
+			isGH:       true,
+			processReq: true,
+		},
+		{
+			name: "valid check suite completed Event",
+			event: github.CheckSuiteEvent{
+				Action: new("completed"),
+				CheckSuite: &github.CheckSuite{
+					ID: &idd,
+				},
+			},
+			eventType:  "check_suite",
+			isGH:       true,
+			processReq: true,
+		},
+		{
+			name: "invalid check suite Event",
+			event: github.CheckSuiteEvent{
+				Action: new("something"),
+				CheckSuite: &github.CheckSuite{
+					ID: &idd,
+				},
+			},
+			wantReason: "check_suite: unsupported action \"something\"",
+			eventType:  "check_suite",
+			isGH:       true,
+			processReq: false,
+		},
+		{
 			name: "valid check run Event",
 			event: github.CheckRunEvent{
 				Action: new("rerequested"),

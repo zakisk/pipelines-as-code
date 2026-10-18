@@ -6,6 +6,7 @@ import (
 
 const (
 	StatusCheckModePerPipelineRun = "per_pipelinerun"
+	StatusCheckModeAggregate      = "aggregate"
 )
 
 // +genclient
@@ -199,12 +200,13 @@ type StatusChecks struct {
 	// Mode defines how the status checks should be reported when is enabled.
 	// Options:
 	// - 'per_pipelinerun': Report the status check of each PipelineRun separately.
+	// - 'aggregate': Report a single aggregate check run for all PipelineRuns.
 	// +optional
-	// +kubebuilder:validation:Enum="";per_pipelinerun
+	// +kubebuilder:validation:Enum="";per_pipelinerun;aggregate
 	Mode string `json:"mode,omitempty"`
 
 	// UnmatchedConclusion defines the conclusion to report when pipeline run is not matched. Default is 'skipped'.
-	// this will be used only if mode is 'per_pipelinerun'.
+	// This is used only when mode is 'per_pipelinerun'.
 	// Options:
 	// - 'success': Report as success.
 	// - 'neutral': Report as neutral.
@@ -212,6 +214,12 @@ type StatusChecks struct {
 	// +optional
 	// +kubebuilder:validation:Enum="";success;neutral;skipped
 	UnmatchedConclusion string `json:"unmatched_conclusion,omitempty"`
+
+	// AggregateName defines the name of the aggregate check run.
+	// This is used only when mode is 'aggregate'.
+	// +optional
+	AggregateName string `json:"aggregate_name,omitempty"`
+
 }
 
 func (s *Settings) Merge(newSettings *Settings) {

@@ -404,6 +404,66 @@ func TestMergeSpecs(t *testing.T) {
 			},
 		},
 		{
+			name: "aggregate status check from global",
+			local: &RepositorySpec{
+				Settings:    &Settings{},
+				GitProvider: &GitProvider{},
+			},
+			global: RepositorySpec{
+				Settings: &Settings{
+					StatusChecks: &StatusChecks{
+						Enabled:       true,
+						Mode:          "aggregate",
+						AggregateName: "Pipelines as Code",
+					},
+				},
+				GitProvider: &GitProvider{},
+			},
+			expected: &RepositorySpec{
+				Settings: &Settings{
+					StatusChecks: &StatusChecks{
+						Enabled:       true,
+						Mode:          "aggregate",
+						AggregateName: "Pipelines as Code",
+					},
+				},
+				GitProvider: &GitProvider{},
+			},
+		},
+		{
+			name: "local per_pipelinerun takes precedence over global aggregate",
+			local: &RepositorySpec{
+				Settings: &Settings{
+					StatusChecks: &StatusChecks{
+						Enabled:             true,
+						Mode:                "per_pipelinerun",
+						UnmatchedConclusion: "skipped",
+					},
+				},
+				GitProvider: &GitProvider{},
+			},
+			global: RepositorySpec{
+				Settings: &Settings{
+					StatusChecks: &StatusChecks{
+						Enabled:       true,
+						Mode:          "aggregate",
+						AggregateName: "Pipelines as Code",
+					},
+				},
+				GitProvider: &GitProvider{},
+			},
+			expected: &RepositorySpec{
+				Settings: &Settings{
+					StatusChecks: &StatusChecks{
+						Enabled:             true,
+						Mode:                "per_pipelinerun",
+						UnmatchedConclusion: "skipped",
+					},
+				},
+				GitProvider: &GitProvider{},
+			},
+		},
+		{
 			name: "nil local settings inherits global status check",
 			local: &RepositorySpec{
 				GitProvider: &GitProvider{},

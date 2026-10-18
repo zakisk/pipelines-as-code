@@ -22,6 +22,7 @@ import (
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/resolve"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/secrets"
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/templates"
+
 	tektonv1 "github.com/tektoncd/pipeline/pkg/apis/pipeline/v1"
 	"go.uber.org/zap"
 )
@@ -40,6 +41,21 @@ func (p *PacRun) matchRepoPR(ctx context.Context) ([]matcher.Match, map[string]*
 	if p.event.CancelPipelineRuns {
 		p.debugf("matchRepoPR: cancel pipeline runs requested, skipping match")
 		return nil, nil, repo, p.cancelPipelineRunsOpsComment(ctx, repo)
+	}
+
+	fmt.Printf("\n\n p.event.AggregateStatus: %s\n\n", p.event.AggregateStatus)
+	fmt.Printf("\n\n p.event.AggregateConclusion: %s\n\n", p.event.AggregateConclusion)
+	// first we need to check user authorization to report aggregate status check
+	if p.event.AggregateStatus != "" && p.event.AggregateConclusion != "" {
+		if err := p.reportStatusCheckAggregate(ctx, repo); err != nil {
+			p.eventEmitter.EmitMessage(repo, zap.ErrorLevel, "RepositoryStatusCheckAggregate", fmt.Sprintf("failed to report aggregate status check: %v", err))
+		}
+		// we should only return when event is check suite requested or completed on other events e.g. issue_commnet etc we want to continue with the flow
+		fmt.Printf("\n\n p.event.EventType: %s\n\n", p.event.EventType)
+		if p.event.EventType == triggertype.CheckSuiteRequested.String() || p.event.EventType == triggertype.CheckSuiteCompleted.String() {
+			fmt.Printf("\n\n we're returning when event is either check suite requested or completed \n\n")
+			return nil, nil, repo, nil
+		}
 	}
 
 	p.debugf("matchRepoPR: fetching pipelineruns from repo=%s/%s", repo.GetNamespace(), repo.GetName())
@@ -150,6 +166,39 @@ func pipelineRunProvenance(repo *v1alpha1.Repository) string {
 		return repo.Spec.Settings.PipelineRunProvenance
 	}
 	return "source"
+}
+
+func (p *PacRun) reportStatusCheckAggregate(ctx context.Context, repo *v1alpha1.Repository) error {
+	if repo.Spec.Settings == nil || repo.Spec.Settings.StatusChecks == nil ||
+		!repo.Spec.Settings.StatusChecks.Enabled || repo.Spec.Settings.StatusChecks.Mode != v1alpha1.StatusCheckModeAggregate {
+		return nil
+	}
+
+	if repo.Spec.Settings.StatusChecks.AggregateName == "" {
+		return fmt.Errorf("status check setting is enabled but aggregate name is not set")
+	}
+
+	aggregateName := repo.Spec.Settings.StatusChecks.AggregateName
+	status := p.event.AggregateStatus
+	conclusion := p.event.AggregateConclusion
+	if status == "queued" {
+		status = "in_progress"
+	}
+	// on check suite 'requested' event, status is queued and conclusion is nil in payload so we need to make status in_progress and conclusion pending
+	if conclusion == "" {
+		conclusion = string(providerstatus.ConclusionPending)
+	}
+	return p.vcx.CreateStatus(
+		ctx,
+		p.event,
+		providerstatus.StatusOpts{
+			Status:     status,
+			Conclusion: providerstatus.Conclusion(conclusion),
+			DetailsURL: p.event.URL,
+			Title:      aggregateName,
+			Text:       "This is a custom user requested aggregate status check from repository CR settings that represents the status of all PipelineRuns ran for this commit",
+		},
+	)
 }
 
 // getPipelineRunsFromRepo fetches pipelineruns from git repository and prepare them for creation.

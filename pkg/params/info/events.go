@@ -88,6 +88,10 @@ type Event struct {
 	// GitLab
 	SourceProjectID int64
 	TargetProjectID int64
+
+	// GitHub App ID aggregate status check from repository settings
+	AggregateStatus     string
+	AggregateConclusion string
 }
 
 type State struct {
