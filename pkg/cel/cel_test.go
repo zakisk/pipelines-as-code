@@ -29,22 +29,66 @@ func TestCelEvaluate(t *testing.T) {
 }
 
 func TestValue(t *testing.T) {
-	body := map[string]any{"key": "value"}
-	headers := map[string]string{"header": "value"}
-	pacParams := map[string]string{"param": "value"}
-	changedFiles := map[string]any{"file": "value"}
+	tests := []struct {
+		name        string
+		expr        string
+		body        map[string]any
+		headers     map[string]string
+		pacParams   map[string]string
+		changedFiles map[string]any
+		wantValue   any
+		wantErr     string
+	}{
+		{
+			name:        "valid body query",
+			expr:        "body.key == 'value'",
+			body:        map[string]any{"key": "value"},
+			headers:     map[string]string{"header": "value"},
+			pacParams:   map[string]string{"param": "value"},
+			changedFiles: map[string]any{"file": "value"},
+		},
+		{
+			name:        "valid pac-only query with nil body",
+			expr:        "pac.param",
+			body:        nil,
+			headers:     map[string]string{"header": "value"},
+			pacParams:   map[string]string{"param": "value"},
+			changedFiles: map[string]any{"file": "value"},
+			wantValue:   "value",
+		},
+		{
+			name:        "valid pac-only query with stack params",
+			expr:        "stack_target_branch == 'main'",
+			body:        nil,
+			headers:     map[string]string{"header": "value"},
+			pacParams:   map[string]string{"stack_target_branch": "main"},
+			changedFiles: map[string]any{"file": "value"},
+			wantValue:   true,
+		},
+		{
+			name:        "invalid expression",
+			expr:        "invalid query",
+			body:        map[string]any{"key": "value"},
+			headers:     map[string]string{"header": "value"},
+			pacParams:   map[string]string{"param": "value"},
+			changedFiles: map[string]any{"file": "value"},
+			wantErr:     "failed to parse expression",
+		},
+	}
 
-	// Test a valid query
-	val, err := Value("body.key == 'value'", body, headers, pacParams, changedFiles)
-	assert.NilError(t, err)
-	assert.Equal(t, ref.Val(val), val)
-
-	// Test pac-only query with nil body
-	val, err = Value("pac.param", nil, headers, pacParams, changedFiles)
-	assert.NilError(t, err)
-	assert.Equal(t, val.Value(), "value")
-
-	// Test an invalid query
-	_, err = Value("invalid query", body, headers, pacParams, changedFiles)
-	assert.ErrorContains(t, err, "failed to parse expression")
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			val, err := Value(tt.expr, tt.body, tt.headers, tt.pacParams, tt.changedFiles)
+			if tt.wantErr != "" {
+				assert.ErrorContains(t, err, tt.wantErr)
+				return
+			}
+			assert.NilError(t, err)
+			if tt.wantValue != nil {
+				assert.Equal(t, val.Value(), tt.wantValue)
+			} else {
+				assert.Equal(t, ref.Val(val), val)
+			}
+		})
+	}
 }

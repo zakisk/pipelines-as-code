@@ -222,6 +222,15 @@ func TestReplacePlaceHoldersVariables(t *testing.T) {
 				"hello": "world",
 			},
 		},
+		{
+			name:     "Test CEL with stack params",
+			template: `I am stacked pull request targeting with {{ stack_target_branch }} at position {{ stack_position }}`,
+			expected: `I am stacked pull request targeting with main at position 1`,
+			dicto: map[string]string{
+				"stack_target_branch": "main",
+				"stack_position":      "1",
+			},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

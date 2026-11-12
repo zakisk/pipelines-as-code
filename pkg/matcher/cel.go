@@ -25,7 +25,8 @@ import (
 var standardParams = map[string]bool{
 	"event": true, "event_type": true, "headers": true, "body": true,
 	"event_title": true, "target_branch": true, "source_branch": true,
-	"target_url": true, "source_url": true, "files": true,
+	"stack_target_branch": true, "stack_position": true, "target_url": true,
+	"source_url": true, "files": true, "is_stacked": true,
 }
 
 // followUpParams are the follow-up only variables a custom parameter cannot
@@ -47,6 +48,9 @@ func celEnv(lib celPac, customParams map[string]string, followUp bool) (*cel.Env
 		decls.NewVariable("event_title", types.StringType),
 		decls.NewVariable("target_branch", types.StringType),
 		decls.NewVariable("source_branch", types.StringType),
+		decls.NewVariable("stack_target_branch", types.StringType),
+		decls.NewVariable("stack_position", types.StringType),
+		decls.NewVariable("is_stacked", types.BoolType),
 		decls.NewVariable("target_url", types.StringType),
 		decls.NewVariable("source_url", types.StringType),
 	}
@@ -184,13 +188,16 @@ func evaluateCEL(ctx context.Context, expr string, event *info.Event, vcx provid
 	}
 
 	data := map[string]any{
-		"event":         event.TriggerTarget.String(),
-		"event_type":    event.EventType,
-		"event_title":   eventTitle,
-		"target_branch": event.BaseBranch,
-		"source_branch": event.HeadBranch,
-		"target_url":    event.BaseURL,
-		"source_url":    event.HeadURL,
+		"event":               event.TriggerTarget.String(),
+		"event_type":          event.EventType,
+		"event_title":         eventTitle,
+		"target_branch":       event.BaseBranch,
+		"source_branch":       event.HeadBranch,
+		"stack_target_branch": event.StackBaseBranch,
+		"stack_position":      event.StackPosition,
+		"is_stacked":          event.IsStacked,
+		"target_url":          event.BaseURL,
+		"source_url":          event.HeadURL,
 	}
 
 	if followUp {

@@ -105,6 +105,15 @@ func TestProcessTemplates(t *testing.T) {
 			},
 		},
 		{
+			name:     "stacked params from event",
+			template: `I am stacked pull request targeting with {{ stack_target_branch }} at position {{ stack_position }}`,
+			expected: "I am stacked pull request targeting with main at position 1",
+			event: &info.Event{
+				StackBaseBranch: "main",
+				StackPosition:   "1",
+			},
+		},
+		{
 			name:     "params/basic",
 			template: `I am {{ params }}`,
 			expected: "I am batman",

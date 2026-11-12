@@ -569,7 +569,22 @@ func TestParsePayLoad(t *testing.T) {
 	samplePRNoRepo.Repo = nil
 	samplePrEventClosed := samplePRevent
 	samplePrEventClosed.Action = new("closed")
+	samplePrEventStacked := samplePRevent
+	pr1 := *samplePRevent.PullRequest
+	samplePrEventStacked.PullRequest = &pr1
+	samplePrEventStacked.PullRequest.Stack = &github.PullRequestStack{
+		Base:     &github.PullRequestStackBase{Ref: "main"},
+		Position: new(1),
+	}
 
+	samplePrEventStackedSynchronized := samplePRevent
+	pr2 := *samplePRevent.PullRequest
+	samplePrEventStackedSynchronized.PullRequest = &pr2
+	samplePrEventStackedSynchronized.Action = new("synchronized")
+	samplePrEventStackedSynchronized.PullRequest.Stack = &github.PullRequestStack{
+		Base:     &github.PullRequestStackBase{Ref: "main"},
+		Position: new(2),
+	}
 	sampleGhPRs := []*github.PullRequest{
 		{
 			Number: new(41),
@@ -623,6 +638,8 @@ func TestParsePayLoad(t *testing.T) {
 		gitopscommentprefix        string
 		wantRepoCRError            bool
 		wantRequestSet             bool
+		wantedStackTargetBranch    string
+		wantedStackPosition        string
 	}{
 		{
 			name:          "bad/unknown event",
@@ -1239,6 +1256,24 @@ func TestParsePayLoad(t *testing.T) {
 			shaRet:             "sampleHeadsha",
 			wantedSender:       "user",
 			wantedUserType:     "Bot",
+		},
+		{
+			name:                    "good/pull request stacked",
+			eventType:               "pull_request",
+			triggerTarget:           triggertype.PullRequest.String(),
+			payloadEventStruct:      samplePrEventStacked,
+			wantedStackTargetBranch: "main",
+			wantedStackPosition:     "1",
+			shaRet:                  "sampleHeadsha",
+		},
+		{
+			name:                    "good/pull request stacked synchronized",
+			eventType:               "pull_request",
+			triggerTarget:           triggertype.PullRequest.String(),
+			payloadEventStruct:      samplePrEventStackedSynchronized,
+			wantedStackTargetBranch: "main",
+			wantedStackPosition:     "2",
+			shaRet:                  "sampleHeadsha",
 		},
 		{
 			name:               "good/pull request closed",
@@ -2064,6 +2099,12 @@ func TestParsePayLoad(t *testing.T) {
 				assert.Assert(t, len(ret.Request.Payload) > 0, "Payload should be set on returned event")
 			}
 			assert.Equal(t, tt.triggerTarget, string(ret.TriggerTarget))
+			if tt.wantedStackTargetBranch != "" {
+				assert.Equal(t, tt.wantedStackTargetBranch, ret.StackBaseBranch)
+			}
+			if tt.wantedStackPosition != "" {
+				assert.Equal(t, tt.wantedStackPosition, ret.StackPosition)
+			}
 		})
 	}
 }

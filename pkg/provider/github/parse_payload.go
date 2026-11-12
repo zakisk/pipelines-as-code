@@ -745,6 +745,12 @@ func (v *Provider) processEvent(ctx context.Context, event *info.Event, eventInt
 		for _, label := range gitEvent.GetPullRequest().Labels {
 			processedEvent.PullRequestLabel = append(processedEvent.PullRequestLabel, label.GetName())
 		}
+		// stacked won't be empty if the pull request is part of a stack.
+		if gitEvent.PullRequest.GetStack() != nil {
+			processedEvent.StackBaseBranch = gitEvent.PullRequest.GetStack().GetBase().GetRef()
+			processedEvent.StackPosition = strconv.Itoa(gitEvent.PullRequest.GetStack().GetPosition())
+		}
+		processedEvent.IsStacked = gitEvent.GetAction() == "stacked"
 	default:
 		return nil, errors.New("this event is not supported")
 	}

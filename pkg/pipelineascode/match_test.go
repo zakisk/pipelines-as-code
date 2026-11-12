@@ -1047,15 +1047,22 @@ spec:
 
 func TestGetPipelineRunsFromRepo(t *testing.T) {
 	pullRequestEvent := &info.Event{
-		SHA:           "principale",
-		Organization:  "organizationes",
-		Repository:    "lagaffe",
-		URL:           "https://service/documentation",
-		HeadBranch:    "main",
-		BaseBranch:    "main",
-		Sender:        "fantasio",
-		EventType:     "pull_request",
-		TriggerTarget: "pull_request",
+		SHA:             "principale",
+		Organization:    "organizationes",
+		Repository:      "lagaffe",
+		URL:             "https://service/documentation",
+		HeadBranch:      "main",
+		BaseBranch:      "main",
+		Sender:          "fantasio",
+		EventType:       "pull_request",
+		TriggerTarget:   "pull_request",
+		StackBaseBranch: "main",
+		StackPosition:   "1",
+		Request: &info.Request{
+			Header: map[string][]string{
+				"X-GitHub-Event": {"pull_request"},
+			},
+		},
 	}
 	okToTestEvent := &info.Event{
 		SHA:           "principale",
@@ -1127,7 +1134,7 @@ func TestGetPipelineRunsFromRepo(t *testing.T) {
 				Spec: v1alpha1.RepositorySpec{},
 			},
 			tektondir:                      "testdata/pull_request_multiplepipelineruns",
-			expectedNumberOfPruns:          2,
+			expectedNumberOfPruns:          3,
 			expectedNumberOfUnmatchedPruns: 1,
 			event:                          pullRequestEvent,
 		},

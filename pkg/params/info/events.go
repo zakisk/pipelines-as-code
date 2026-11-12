@@ -75,6 +75,11 @@ type Event struct {
 	InstallationID int64
 	GHEURL         string
 
+	// Github Pull Request Stacked
+	StackBaseBranch string
+	StackPosition   string
+	IsStacked       bool
+
 	// TODO: move out inside the provider
 	// Bitbucket Cloud
 	AccountID string

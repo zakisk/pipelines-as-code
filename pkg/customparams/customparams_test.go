@@ -155,6 +155,8 @@ func TestProcessTemplates(t *testing.T) {
 				"source_url":            "",
 				"git_tag":               "",
 				"target_branch":         "",
+				"stack_target_branch":   "",
+				"stack_position":        "",
 				"target_namespace":      "",
 				"trigger_comment":       "",
 				"pull_request_labels":   "",
@@ -490,6 +492,29 @@ func TestProcessTemplates(t *testing.T) {
 				WantDeletedFiles:    []string{"deleted.go"},
 				WantModifiedFiles:   []string{"modified.go"},
 				WantRenamedFiles:    []string{"renamed.go"},
+			},
+		},
+		{
+			name: "params/stacked",
+			expected: map[string]string{
+				"is_stacked_pr":       "yes",
+				"stack_target_branch": "main",
+				"stack_position":      "1",
+			},
+			repository: &v1alpha1.Repository{
+				Spec: v1alpha1.RepositorySpec{
+					Params: &[]v1alpha1.Params{
+						{
+							Name:   "is_stacked_pr",
+							Value:  "yes",
+							Filter: `stack_target_branch == "main"`,
+						},
+					},
+				},
+			},
+			event: &info.Event{
+				StackBaseBranch: "main",
+				StackPosition:   "1",
 			},
 		},
 	}

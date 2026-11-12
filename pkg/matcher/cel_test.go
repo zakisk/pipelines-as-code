@@ -491,6 +491,18 @@ func TestCelEvaluateErrorBranches(t *testing.T) {
 			},
 			vcx: &testprovider.TestProviderImp{},
 		},
+		{
+			name: "stacked event without stack reference returns false",
+			expr: `event == "pull_request" && stack_target_branch == "other"`,
+			event: &info.Event{
+				TriggerTarget:   triggertype.PullRequest,
+				EventType:       string(triggertype.PullRequest),
+				StackBaseBranch: "main",
+				StackPosition:   "1",
+				Request:         &info.Request{Header: http.Header{}},
+			},
+			vcx: &testprovider.TestProviderImp{},
+		},
 	}
 
 	for _, tt := range tests {

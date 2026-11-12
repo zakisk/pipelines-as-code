@@ -13,7 +13,7 @@ import (
 )
 
 var (
-	pullRequestOpenSyncEvent = []string{"opened", "synchronize", "synchronized", "reopened", "ready_for_review"}
+	pullRequestOpenSyncEvent = []string{"opened", "synchronize", "synchronized", "reopened", "ready_for_review", "stacked"}
 	pullRequestLabelEvent    = []string{"labeled"}
 )
 

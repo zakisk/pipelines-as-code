@@ -232,6 +232,15 @@ func TestProviderDetect(t *testing.T) {
 			processReq: false,
 		},
 		{
+			name: "pull request event stacked",
+			event: github.PullRequestEvent{
+				Action: new("stacked"),
+			},
+			eventType:  "pull_request",
+			isGH:       true,
+			processReq: true,
+		},
+		{
 			name: "issue comment event with cancel comment",
 			event: github.IssueCommentEvent{
 				Action: new("created"),

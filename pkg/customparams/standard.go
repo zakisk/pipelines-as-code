@@ -3,6 +3,7 @@ package customparams
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/openshift-pipelines/pipelines-as-code/pkg/changedfiles"
@@ -48,6 +49,9 @@ func (p *CustomParams) makeStandardParamsFromEvent(ctx context.Context) (map[str
 		"repo_name":           strings.ToLower(p.event.Repository),
 		"target_branch":       formatting.SanitizeBranch(p.event.BaseBranch),
 		"source_branch":       formatting.SanitizeBranch(p.event.HeadBranch),
+		"stack_target_branch": formatting.SanitizeBranch(p.event.StackBaseBranch),
+		"stack_position":      p.event.StackPosition,
+		"is_stacked":          strconv.FormatBool(p.event.IsStacked),
 		"git_tag":             gitTag,
 		"source_url":          p.event.HeadURL,
 		"sender":              strings.ToLower(p.event.Sender),

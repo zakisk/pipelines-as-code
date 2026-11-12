@@ -1748,6 +1748,15 @@ func TestMatchPipelinerunByAnnotation(t *testing.T) {
 		},
 	}
 
+	pipelineCelStacked := &tektonv1.PipelineRun{
+		ObjectMeta: metav1.ObjectMeta{
+			Name: "pipeline-cel-stacked",
+			Annotations: map[string]string{
+				keys.OnCelExpression: `event == "pull_request" && stack_target_branch == "main"`,
+			},
+		},
+	}
+
 	pipelinePushCel := &tektonv1.PipelineRun{
 		ObjectMeta: metav1.ObjectMeta{
 			Name: "pipeline-push-cel",
@@ -1929,6 +1938,24 @@ func TestMatchPipelinerunByAnnotation(t *testing.T) {
 			},
 			wantErr:    false,
 			wantPrName: pipelineCel.GetName(),
+		},
+		{
+			name: "match-on-cel-expression-stacked",
+			args: args{
+				pruns: []*tektonv1.PipelineRun{pipelineCelStacked},
+				runevent: info.Event{
+					TriggerTarget:   "pull_request",
+					EventType:       "pull_request",
+					BaseBranch:      "main",
+					StackBaseBranch: "main",
+					StackPosition:   "1",
+					Request: &info.Request{
+						Header: http.Header{},
+					},
+				},
+			},
+			wantErr:    false,
+			wantPrName: pipelineCelStacked.GetName(),
 		},
 		{
 			name: "cel-expression-takes-precedence-over-annotations",
